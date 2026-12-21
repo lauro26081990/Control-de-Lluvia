@@ -170,13 +170,39 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
             angulo += barrido
         }
     }
+    // Porcentajes dentro de cada porción de la gráfica circular.
+    if (total > 0.0) {
+        var inicioEtiqueta = -90.0
+        valores.forEachIndexed { _, par ->
+            if (par.second > 0.0) {
+                val barrido = par.second / total * 360.0
+                val centro = Math.toRadians(inicioEtiqueta + barrido / 2.0)
+                val etiquetaRadio = radio * 0.59f
+                val tx = cx + kotlin.math.cos(centro).toFloat() * etiquetaRadio
+                val ty = cy + kotlin.math.sin(centro).toFloat() * etiquetaRadio
+                val pct = par.second * 100.0 / total
+                val etiqueta = String.format(Locale.getDefault(), "%.1f%%", pct)
+                p.textAlign = Paint.Align.CENTER
+                p.textSize = 25f
+                p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 5f
+                p.color = android.graphics.Color.BLACK
+                canvas.drawText(etiqueta, tx, ty + 9f, p)
+                p.style = Paint.Style.FILL
+                p.color = android.graphics.Color.WHITE
+                canvas.drawText(etiqueta, tx, ty + 9f, p)
+                inicioEtiqueta += barrido
+            }
+        }
+        p.textAlign = Paint.Align.LEFT
+    }
+    // La leyenda lateral muestra solamente los nombres de los ranchos.
     valores.forEachIndexed { i, par ->
         val ly = 720f + i * 58f
         p.color = colores[i]
         canvas.drawRoundRect(RectF(1280f, ly - 17f, 1307f, ly + 10f), 6f, 6f, p)
         escribir(par.first, 1455f, ly + 3f, 18f)
-        val pct = if (total > 0.0) par.second * 100.0 / total else 0.0
-        escribir(String.format(Locale.getDefault(), "%.1f%%", pct), 1455f, ly + 27f, 17f, android.graphics.Color.DKGRAY)
     }
 
     escribir("COMPARATIVO DE MILIMETROS POR RANCHO", 920f, 1035f, 23f, verde, true)
