@@ -56,55 +56,115 @@ class MainActivity : ComponentActivity() {
 
 private fun compartirReporte(context: Context, registros: List<Lluvia>) {
     val ranchos = listOf("Laguna Blanca", "Pista", "Adelita", "Manolín", "Mata Larga")
-    val ancho = 1200
-    val alto = 1800
+    val colores = listOf(
+        android.graphics.Color.rgb(35, 126, 84),
+        android.graphics.Color.rgb(55, 145, 190),
+        android.graphics.Color.rgb(232, 169, 65),
+        android.graphics.Color.rgb(125, 94, 166),
+        android.graphics.Color.rgb(210, 105, 75)
+    )
+    val ancho = 1800
+    val alto = 1350
     val bitmap = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.color = android.graphics.Color.rgb(246, 249, 247)
-    canvas.drawColor(p.color)
-    p.color = android.graphics.Color.rgb(23, 107, 69)
-    canvas.drawRect(0f, 0f, ancho.toFloat(), 250f, p)
-    p.color = android.graphics.Color.WHITE
-    p.textSize = 68f
-    p.isFakeBoldText = true
-    canvas.drawText("REPORTE DE LLUVIA", 70f, 110f, p)
-    p.textSize = 34f
-    p.isFakeBoldText = false
+    val fondo = android.graphics.Color.rgb(246, 249, 247)
+    val verde = android.graphics.Color.rgb(20, 83, 57)
+    val texto = android.graphics.Color.rgb(39, 58, 49)
+    val gris = android.graphics.Color.rgb(225, 233, 228)
+    canvas.drawColor(fondo)
+
+    fun caja(x: Float, y: Float, w: Float, h: Float, color: Int, radio: Float = 22f) {
+        p.color = color
+        p.style = Paint.Style.FILL
+        canvas.drawRoundRect(RectF(x, y, x + w, y + h), radio, radio, p)
+    }
+    fun escribir(s: String, x: Float, y: Float, tam: Float, color: Int = texto, negrita: Boolean = false) {
+        p.color = color
+        p.textSize = tam
+        p.typeface = if (negrita) android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                     else android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        canvas.drawText(s, x, y, p)
+    }
+    fun mm(v: Double) = String.format(Locale.getDefault(), "%.1f mm", v)
+
+    p.color = verde
+    canvas.drawRect(0f, 0f, ancho.toFloat(), 205f, p)
+    escribir("REPORTE DE LLUVIA", 65f, 91f, 64f, android.graphics.Color.WHITE, true)
+    escribir("Control de Precipitación por Rancho", 68f, 147f, 31f, android.graphics.Color.WHITE)
     val desde = registros.minOfOrNull { it.fecha } ?: "Sin registros"
     val hasta = registros.maxOfOrNull { it.fecha } ?: "Sin registros"
-    canvas.drawText("Periodo: $desde al $hasta", 70f, 180f, p)
+    escribir("PERIODO: " + desde + " AL " + hasta, 1190f, 125f, 27f, android.graphics.Color.WHITE, true)
 
     val total = registros.sumOf { it.milimetros }
-    p.color = android.graphics.Color.rgb(23, 61, 48)
-    p.textSize = 42f
-    p.isFakeBoldText = true
-    canvas.drawText("ACUMULADO GENERAL", 70f, 345f, p)
-    p.textSize = 86f
-    canvas.drawText(String.format(Locale.getDefault(), "%.1f mm", total), 70f, 455f, p)
-
-    p.textSize = 42f
-    canvas.drawText("LLUVIA POR RANCHO", 70f, 585f, p)
-    p.isFakeBoldText = false
-    val valores = ranchos.map { nombre -> nombre to registros.filter { it.rancho == nombre }.sumOf { it.milimetros } }
-    var y = 665f
-    val maximo = (valores.maxOfOrNull { it.second } ?: 0.0).coerceAtLeast(1.0)
-    valores.forEach { (nombre, valor) ->
-        p.color = android.graphics.Color.rgb(35, 54, 45)
-        p.textSize = 34f
-        canvas.drawText(nombre, 70f, y, p)
-        canvas.drawText(String.format(Locale.getDefault(), "%.1f mm", valor), 850f, y, p)
-        p.color = android.graphics.Color.rgb(220, 231, 224)
-        canvas.drawRoundRect(RectF(70f, y + 25f, 1080f, y + 75f), 18f, 18f, p)
-        p.color = android.graphics.Color.rgb(31, 139, 91)
-        val anchoBarra = (1010.0 * valor / maximo).toFloat().coerceAtLeast(if (valor > 0) 8f else 0f)
-        canvas.drawRoundRect(RectF(70f, y + 25f, 70f + anchoBarra, y + 75f), 18f, 18f, p)
-        y += 155f
+    val hoy = LocalDate.now().toString()
+    val totalHoy = registros.filter { it.fecha == hoy }.sumOf { it.milimetros }
+    val dias = registros.map { it.fecha }.distinct().size.coerceAtLeast(1)
+    val promedio = total / dias
+    val kpis = listOf(
+        Triple("ACUMULADO DEL PERIODO", mm(total), android.graphics.Color.rgb(226, 241, 232)),
+        Triple("ACUMULADO DEL DIA", mm(totalHoy), android.graphics.Color.rgb(229, 240, 247)),
+        Triple("PROMEDIO POR DIA CON REGISTRO", mm(promedio), android.graphics.Color.rgb(248, 239, 220))
+    )
+    val kx = listOf(65f, 645f, 1225f)
+    kpis.forEachIndexed { i, item ->
+        caja(kx[i], 235f, 510f, 145f, item.third)
+        escribir(item.first, kx[i] + 25f, 282f, 23f, texto, true)
+        escribir(item.second, kx[i] + 25f, 345f, 48f, verde, true)
     }
-    p.color = android.graphics.Color.rgb(95, 110, 101)
-    p.textSize = 27f
-    canvas.drawText("Registros incluidos: ${registros.size}", 70f, 1570f, p)
-    canvas.drawText("Control de Lluvia · Reporte generado desde la aplicación", 70f, 1640f, p)
+
+    val valores = ranchos.map { nombre -> nombre to registros.filter { it.rancho == nombre }.sumOf { it.milimetros } }
+    caja(65f, 410f, 790f, 700f, android.graphics.Color.WHITE)
+    escribir("LLUVIA ACUMULADA POR RANCHO", 95f, 465f, 30f, verde, true)
+    escribir("RANCHO", 100f, 520f, 21f, android.graphics.Color.DKGRAY, true)
+    escribir("MILIMETROS", 540f, 520f, 21f, android.graphics.Color.DKGRAY, true)
+    escribir("% TOTAL", 715f, 520f, 21f, android.graphics.Color.DKGRAY, true)
+    p.color = gris
+    canvas.drawRect(95f, 538f, 820f, 541f, p)
+    var yy = 590f
+    valores.forEachIndexed { i, par ->
+        val porcentaje = if (total > 0.0) par.second * 100.0 / total else 0.0
+        p.color = colores[i]
+        canvas.drawCircle(108f, yy - 9f, 10f, p)
+        escribir(par.first, 130f, yy, 23f)
+        escribir(mm(par.second), 540f, yy, 22f)
+        escribir(String.format(Locale.getDefault(), "%.1f%%", porcentaje), 715f, yy, 22f)
+        yy += 91f
+    }
+    p.color = gris
+    canvas.drawRect(95f, 1015f, 820f, 1018f, p)
+    escribir("TOTAL", 130f, 1060f, 24f, verde, true)
+    escribir(mm(total), 540f, 1060f, 23f, verde, true)
+    escribir(if (total > 0) "100.0%" else "0.0%", 715f, 1060f, 23f, verde, true)
+
+    caja(885f, 410f, 850f, 700f, android.graphics.Color.WHITE)
+    escribir("DISTRIBUCION DE LLUVIA", 920f, 465f, 30f, verde, true)
+    val cx = 1175f
+    val cy = 760f
+    val radio = 215f
+    var angulo = -90f
+    valores.forEachIndexed { i, par ->
+        if (total > 0.0 && par.second > 0.0) {
+            val barrido = (par.second / total * 360.0).toFloat()
+            p.color = colores[i]
+            p.style = Paint.Style.FILL
+            canvas.drawArc(RectF(cx - radio, cy - radio, cx + radio, cy + radio), angulo, barrido, true, p)
+            angulo += barrido
+        }
+    }
+    valores.forEachIndexed { i, par ->
+        val ly = 590f + i * 82f
+        p.color = colores[i]
+        canvas.drawRoundRect(RectF(1450f, ly - 20f, 1480f, ly + 10f), 6f, 6f, p)
+        escribir(par.first, 1495f, ly + 4f, 19f)
+        val pct = if (total > 0.0) par.second * 100.0 / total else 0.0
+        escribir(String.format(Locale.getDefault(), "%.1f%%", pct), 1495f, ly + 31f, 18f, android.graphics.Color.DKGRAY)
+    }
+
+    caja(65f, 1140f, 1670f, 145f, verde)
+    escribir("RESUMEN DEL PERIODO", 95f, 1195f, 25f, android.graphics.Color.WHITE, true)
+    escribir("Se registraron " + registros.size + " capturas en " + dias + " dias. Acumulado total: " + mm(total) + ".", 95f, 1248f, 27f, android.graphics.Color.WHITE)
+    escribir("CONTROL DE LLUVIA", 1400f, 1320f, 17f, verde, true)
 
     val dir = File(context.cacheDir, "reportes").apply { mkdirs() }
     val archivo = File(dir, "reporte_lluvia.png")
