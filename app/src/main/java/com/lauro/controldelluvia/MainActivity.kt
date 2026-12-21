@@ -7,6 +7,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
+import org.json.JSONObject
+import org.json.JSONArray
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -204,6 +210,57 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
     context.startActivity(Intent.createChooser(intent, "Compartir reporte de lluvia"))
 }
 
+
+private fun crearRespaldo(context: Context, uri: Uri, lista: List<Lluvia>) {
+    val datos = JSONArray()
+    lista.forEach { datos.put(JSONObject().put("fecha", it.fecha).put("rancho", it.rancho).put("milimetros", it.milimetros)) }
+    val raiz = JSONObject().put("version", 1).put("registros", datos)
+    context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(raiz.toString(2)) } ?: error("No se pudo guardar")
+}
+private fun leerRespaldo(context: Context, uri: Uri): List<Lluvia> {
+    val texto = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("No se pudo abrir")
+    val array = JSONObject(texto).getJSONArray("registros")
+    return (0 until array.length()).map { i ->
+        val o = array.getJSONObject(i)
+        val fecha = o.getString("fecha")
+        val rancho = o.getString("rancho")
+        val mm = o.getDouble("milimetros")
+        require(fecha.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && rancho.isNotBlank() && mm >= 0.0)
+        Lluvia(fecha = fecha, rancho = rancho, milimetros = mm)
+    }
+}
+private fun exportarExcel(context: Context, uri: Uri, lista: List<Lluvia>) {
+    val ranchos = listOf("Laguna Blanca", "Pista", "Adelita", "Manolín", "Mata Larga")
+    fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    fun txt(ref: String, value: String) = "<c r=\"$ref\" t=\"inlineStr\"><is><t>\${esc(value)}</t></is></c>"
+    fun num(ref: String, value: Double) = "<c r=\"$ref\"><v>$value</v></c>"
+    val total = lista.sumOf { it.milimetros }
+    val filas = mutableListOf<String>()
+    filas.add("<row r=\"1\">\${txt("A1", "REPORTE DE LLUVIA")}</row>")
+    filas.add("<row r=\"2\">\${txt("A2", "Periodo")}\${txt("B2", (lista.minOfOrNull { it.fecha } ?: "") + " al " + (lista.maxOfOrNull { it.fecha } ?: ""))}</row>")
+    filas.add("<row r=\"3\">\${txt("A3", "Rancho")}\${txt("B3", "Milímetros")}\${txt("C3", "% del total")}</row>")
+    ranchos.forEachIndexed { i, nombre ->
+        val row = i + 4
+        val valor = lista.filter { it.rancho == nombre }.sumOf { it.milimetros }
+        filas.add("<row r=\"$row\">\${txt("A$row", nombre)}\${num("B$row", valor)}\${num("C$row", if (total > 0) valor * 100.0 / total else 0.0)}</row>")
+    }
+    filas.add("<row r=\"9\">\${txt("A9", "TOTAL")}\${num("B9", total)}\${num("C9", if (total > 0) 100.0 else 0.0)}</row>")
+    filas.add("<row r=\"11\">\${txt("A11", "Fecha")}\${txt("B11", "Rancho")}\${txt("C11", "Milímetros")}</row>")
+    lista.sortedWith(compareBy<Lluvia> { it.fecha }.thenBy { it.rancho }).forEachIndexed { i, r ->
+        val row = i + 12
+        filas.add("<row r=\"$row\">\${txt("A$row", r.fecha)}\${txt("B$row", r.rancho)}\${num("C$row", r.milimetros)}</row>")
+    }
+    val sheet = "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cols><col min=\"1\" max=\"1\" width=\"24\"/><col min=\"2\" max=\"2\" width=\"22\"/><col min=\"3\" max=\"3\" width=\"18\"/></cols><sheetData>\${filas.joinToString("")}</sheetData></worksheet>"
+    val output = context.contentResolver.openOutputStream(uri) ?: error("No se pudo crear Excel")
+    ZipOutputStream(output).use { zip ->
+        fun put(name: String, value: String) { zip.putNextEntry(ZipEntry(name)); zip.write(value.toByteArray(Charsets.UTF_8)); zip.closeEntry() }
+        put("[Content_Types].xml", "<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>")
+        put("_rels/.rels", "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>")
+        put("xl/workbook.xml", "<?xml version=\"1.0\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Reporte\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>")
+        put("xl/_rels/workbook.xml.rels", "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>")
+        put("xl/worksheets/sheet1.xml", sheet)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
