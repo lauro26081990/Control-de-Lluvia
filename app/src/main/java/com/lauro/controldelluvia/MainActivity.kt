@@ -307,11 +307,17 @@ fun Pantalla(dao: LluviaDao) {
     var filtroActivo by remember { mutableStateOf(true) }
     var expandido by remember { mutableStateOf(false) }
     val ranchos = listOf("Laguna Blanca", "Pista", "Adelita", "Manolín", "Mata Larga")
+    var datosRestaurar by remember { mutableStateOf<List<Lluvia>>(emptyList()) }
+    var confirmarRestaurar by remember { mutableStateOf(false) }
+    var avisoHerramientas by remember { mutableStateOf<String?>(null) }
     fun cargar() { scope.launch { registros = dao.todos() } }
     LaunchedEffect(Unit) { cargar() }
     val total = registros.sumOf { it.milimetros }
     val mes = registros.filter { it.fecha.startsWith(LocalDate.now().toString().take(7)) }.sumOf { it.milimetros }
     val registrosFiltrados = if (filtroActivo && desde.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && hasta.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && desde <= hasta) registros.filter { it.fecha >= desde && it.fecha <= hasta } else registros
+    val respaldoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) runCatching { crearRespaldo(context, uri, registros) }.onSuccess { avisoHerramientas = "Copia de seguridad guardada." }.onFailure { avisoHerramientas = "Error al guardar: ${it.message}" } }
+    val excelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri -> if (uri != null) runCatching { exportarExcel(context, uri, registrosFiltrados) }.onSuccess { avisoHerramientas = "Excel exportado correctamente." }.onFailure { avisoHerramientas = "Error al exportar: ${it.message}" } }
+    val restaurarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { leerRespaldo(context, uri) }.onSuccess { datosRestaurar = it; confirmarRestaurar = true }.onFailure { avisoHerramientas = "No se pudo leer la copia: ${it.message}" } }
     Scaffold(topBar = { TopAppBar(title = { Text("🌧 Control de Lluvia") }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Registro de precipitación", style = MaterialTheme.typography.titleLarge) }
@@ -338,6 +344,10 @@ fun Pantalla(dao: LluviaDao) {
                 Text("Acumulado general: ${"%.1f".format(total)} mm", style = MaterialTheme.typography.titleMedium)
                 Text("Acumulado del mes: ${"%.1f".format(mes)} mm", style = MaterialTheme.typography.titleMedium)
             } } }
+            item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
+            item { Button(onClick = { respaldoLauncher.launch("control_lluvia_respaldo.json") }, modifier = Modifier.fillMaxWidth()) { Text("Crear copia de seguridad") } }
+            item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
+            item { OutlinedButton(onClick = { excelLauncher.launch("reporte_lluvia.xlsx") }, enabled = registrosFiltrados.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Exportar reporte a Excel (.xlsx)") } }
             item { Text("Filtrar reporte", style = MaterialTheme.typography.titleLarge) }
             item { CalendarDateField("Desde", desde) { desde = it } }
             item { CalendarDateField("Hasta", hasta) { hasta = it } }
@@ -361,5 +371,11 @@ fun Pantalla(dao: LluviaDao) {
                 } }
             }
         }
+        if (confirmarRestaurar) {
+            AlertDialog(onDismissRequest = { confirmarRestaurar = false }, title = { Text("Restaurar copia de seguridad") }, text = { Text("Se reemplazarán los registros actuales por ${datosRestaurar.size} registros. Crea primero una copia de seguridad de los datos actuales.") }, confirmButton = {
+                TextButton(onClick = { confirmarRestaurar = false; scope.launch { runCatching { dao.borrarTodo(); if (datosRestaurar.isNotEmpty()) dao.insertarVarios(datosRestaurar); cargar() }.onSuccess { avisoHerramientas = "Copia restaurada correctamente." }.onFailure { avisoHerramientas = "Error al restaurar: ${it.message}" } } }) { Text("Restaurar") }
+            }, dismissButton = { TextButton(onClick = { confirmarRestaurar = false }) { Text("Cancelar") } })
+        }
+        avisoHerramientas?.let { mensaje -> AlertDialog(onDismissRequest = { avisoHerramientas = null }, title = { Text("Control de Lluvia") }, text = { Text(mensaje) }, confirmButton = { TextButton(onClick = { avisoHerramientas = null }) { Text("Aceptar") } }) }
     }
 }
