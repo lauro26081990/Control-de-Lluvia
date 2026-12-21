@@ -33,6 +33,8 @@ interface LluviaDao {
     @Insert suspend fun insertar(registro: Lluvia)
     @Update suspend fun actualizar(registro: Lluvia)
     @Delete suspend fun eliminar(registro: Lluvia)
+    @Query("DELETE FROM lluvias") suspend fun borrarTodo()
+    @Insert suspend fun insertarVarios(registros: List<Lluvia>)
 }
 
 @Database(entities = [Lluvia::class], version = 1, exportSchema = false)
