@@ -130,7 +130,6 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
     escribir("MILIMETROS", 540f, 655f, 21f, android.graphics.Color.DKGRAY, true)
     escribir("% TOTAL", 715f, 655f, 21f, android.graphics.Color.DKGRAY, true)
     p.color = gris
-    canvas.drawRect(95f, 673f, 820f, 541f, p)
     var yy = 725f
     valores.forEachIndexed { i, par ->
         val porcentaje = if (total > 0.0) par.second * 100.0 / total else 0.0
@@ -142,10 +141,11 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         yy += 91f
     }
     p.color = gris
-    canvas.drawRect(95f, 1150f, 820f, 1018f, p)
-    escribir("TOTAL", 130f, 1330f, 24f, verde, true)
-    escribir(mm(total), 540f, 1330f, 23f, verde, true)
-    escribir(if (total > 0) "100.0%" else "0.0%", 715f, 1330f, 23f, verde, true)
+    p.color = android.graphics.Color.LTGRAY
+    canvas.drawLine(95f, 1150f, 820f, 1150f, p)
+    escribir("TOTAL", 130f, 1195f, 24f, verde, true)
+    escribir(mm(total), 540f, 1195f, 23f, verde, true)
+    escribir(if (total > 0) "100.0%" else "0.0%", 715f, 1195f, 23f, verde, true)
 
     caja(885f, 545f, 850f, 700f, android.graphics.Color.WHITE)
     escribir("DISTRIBUCION DE LLUVIA", 920f, 600f, 30f, verde, true)
