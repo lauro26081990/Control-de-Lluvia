@@ -123,7 +123,7 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         escribir(par.first, x, 475f, 18f, texto, true)
         escribir(mm(par.second), x, 505f, 23f, verde, true)
     }
-    escribir("TOTAL: " + mm(totalHoy), 1450f, 475f, 22f, verde, true)
+    escribir("TOTAL: " + mm(totalHoy), 1450f, 435f, 22f, verde, true)
     caja(65f, 545f, 790f, 700f, android.graphics.Color.WHITE)
     escribir("LLUVIA ACUMULADA POR RANCHO", 95f, 600f, 30f, verde, true)
     escribir("RANCHO", 100f, 655f, 21f, android.graphics.Color.DKGRAY, true)
