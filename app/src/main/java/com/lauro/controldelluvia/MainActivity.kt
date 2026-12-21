@@ -139,9 +139,9 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
 
     caja(885f, 410f, 850f, 700f, android.graphics.Color.WHITE)
     escribir("DISTRIBUCION DE LLUVIA", 920f, 465f, 30f, verde, true)
-    val cx = 1175f
-    val cy = 760f
-    val radio = 215f
+    val cx = 1090f
+    val cy = 690f
+    val radio = 155f
     var angulo = -90f
     valores.forEachIndexed { i, par ->
         if (total > 0.0 && par.second > 0.0) {
@@ -153,12 +153,25 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         }
     }
     valores.forEachIndexed { i, par ->
-        val ly = 590f + i * 82f
+        val ly = 585f + i * 58f
         p.color = colores[i]
-        canvas.drawRoundRect(RectF(1450f, ly - 20f, 1480f, ly + 10f), 6f, 6f, p)
-        escribir(par.first, 1495f, ly + 4f, 19f)
+        canvas.drawRoundRect(RectF(1280f, ly - 17f, 1307f, ly + 10f), 6f, 6f, p)
+        escribir(par.first, 1320f, ly + 3f, 18f)
         val pct = if (total > 0.0) par.second * 100.0 / total else 0.0
-        escribir(String.format(Locale.getDefault(), "%.1f%%", pct), 1495f, ly + 31f, 18f, android.graphics.Color.DKGRAY)
+        escribir(String.format(Locale.getDefault(), "%.1f%%", pct), 1320f, ly + 27f, 17f, android.graphics.Color.DKGRAY)
+    }
+
+    escribir("COMPARATIVO DE MILIMETROS POR RANCHO", 920f, 900f, 23f, verde, true)
+    val baseY = 1050f
+    val maxValor = valores.maxOfOrNull { it.second }?.coerceAtLeast(1.0) ?: 1.0
+    valores.forEachIndexed { i, par ->
+        val x = 960f + i * 150f
+        val altoBarra = (par.second / maxValor * 105.0).toFloat()
+        p.color = colores[i]
+        canvas.drawRoundRect(RectF(x, baseY - altoBarra, x + 72f, baseY), 9f, 9f, p)
+        escribir(String.format(Locale.getDefault(), "%.1f", par.second), x - 2f, baseY - altoBarra - 10f, 15f, texto, true)
+        val etiqueta = listOf("Laguna", "Pista", "Adelita", "Manolin", "Mata Larga")[i]
+        escribir(etiqueta, x - 10f, 1080f, 15f, texto)
     }
 
     caja(65f, 1140f, 1670f, 145f, verde)
