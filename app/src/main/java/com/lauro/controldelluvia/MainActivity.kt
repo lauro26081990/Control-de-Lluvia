@@ -262,6 +262,44 @@ private fun exportarExcel(context: Context, uri: Uri, lista: List<Lluvia>) {
     }
 }
 
+private suspend fun importarDatosDiciembre2026(dao: LluviaDao): Int {
+    val datos = listOf(
+        listOf(4.0, 9.0, 7.0, 8.0, 7.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(1.0, 2.0, 2.0, 3.0, 5.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.5, 8.0, 11.0, 14.0, 7.0),
+        listOf(2.0, 2.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 6.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(70.0, 58.0, 62.0, 70.0, 60.0),
+        listOf(1.0, 0.0, 0.0, 2.0, 1.0),
+        listOf(11.0, 13.0, 13.0, 15.0, 18.0),
+        listOf(1.0, 1.0, 1.0, 5.0, 2.0),
+        listOf(0.0, 0.0, 0.0, 0.0, 0.0),
+        listOf(1.0, 0.0, 0.0, 0.0, 1.0)
+    )
+    val ranchos = listOf("Laguna Blanca", "Pista", "Adelita", "Mata Larga", "Manolín")
+    val existentes = dao.todos().map { it.fecha + "|" + it.rancho }.toSet()
+    val nuevos = mutableListOf<Lluvia>()
+    datos.forEachIndexed { indice, valores ->
+        val fecha = LocalDate.of(2026, 12, indice + 1).toString()
+        ranchos.forEachIndexed { posicion, nombre ->
+            if ((fecha + "|" + nombre) !in existentes) {
+                nuevos.add(Lluvia(fecha = fecha, rancho = nombre, milimetros = valores[posicion]))
+            }
+        }
+    }
+    if (nuevos.isNotEmpty()) dao.insertarVarios(nuevos)
+    return nuevos.size
+}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CalendarDateField(label: String, value: String, onValueChange: (String) -> Unit) {
@@ -345,6 +383,7 @@ fun Pantalla(dao: LluviaDao) {
                 Text("Acumulado del mes: ${"%.1f".format(mes)} mm", style = MaterialTheme.typography.titleMedium)
             } } }
             item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
+            item { OutlinedButton(onClick = { scope.launch { runCatching { importarDatosDiciembre2026(dao) }.onSuccess { cantidad -> avisoHerramientas = if (cantidad > 0) "Se agregaron " + cantidad + " registros de diciembre de 2026. Los datos existentes se conservaron." else "Esos registros ya estaban cargados; no se duplicó ni se borró nada."; cargar() }.onFailure { avisoHerramientas = "No se pudieron cargar los datos: " + it.message } } }, modifier = Modifier.fillMaxWidth()) { Text("Cargar pluviómetro de diciembre 2026") } }
             item { Button(onClick = { respaldoLauncher.launch("control_lluvia_respaldo.json") }, modifier = Modifier.fillMaxWidth()) { Text("Crear copia de seguridad") } }
             item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
             item { OutlinedButton(onClick = { excelLauncher.launch("reporte_lluvia.xlsx") }, enabled = registrosFiltrados.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Exportar reporte a Excel (.xlsx)") } }
