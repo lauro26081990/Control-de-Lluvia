@@ -64,7 +64,7 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         android.graphics.Color.rgb(210, 105, 75)
     )
     val ancho = 1800
-    val alto = 1350
+    val alto = 1500
     val bitmap = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -114,14 +114,24 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
     }
 
     val valores = ranchos.map { nombre -> nombre to registros.filter { it.rancho == nombre }.sumOf { it.milimetros } }
-    caja(65f, 410f, 790f, 700f, android.graphics.Color.WHITE)
-    escribir("LLUVIA ACUMULADA POR RANCHO", 95f, 465f, 30f, verde, true)
-    escribir("RANCHO", 100f, 520f, 21f, android.graphics.Color.DKGRAY, true)
-    escribir("MILIMETROS", 540f, 520f, 21f, android.graphics.Color.DKGRAY, true)
-    escribir("% TOTAL", 715f, 520f, 21f, android.graphics.Color.DKGRAY, true)
+    val lluviaHoy = ranchos.map { nombre -> nombre to registros.filter { it.fecha == hoy && it.rancho == nombre }.sumOf { it.milimetros } }
+    caja(65f, 395f, 1670f, 125f, android.graphics.Color.WHITE)
+    escribir("LLUVIA DE HOY POR RANCHO", 90f, 435f, 25f, verde, true)
+    val anchoCol = 320f
+    lluviaHoy.forEachIndexed { i, par ->
+        val x = 90f + i * anchoCol
+        escribir(par.first, x, 475f, 18f, texto, true)
+        escribir(mm(par.second), x, 505f, 23f, verde, true)
+    }
+    escribir("TOTAL: " + mm(totalHoy), 1450f, 475f, 22f, verde, true)
+    caja(65f, 545f, 790f, 700f, android.graphics.Color.WHITE)
+    escribir("LLUVIA ACUMULADA POR RANCHO", 95f, 600f, 30f, verde, true)
+    escribir("RANCHO", 100f, 655f, 21f, android.graphics.Color.DKGRAY, true)
+    escribir("MILIMETROS", 540f, 655f, 21f, android.graphics.Color.DKGRAY, true)
+    escribir("% TOTAL", 715f, 655f, 21f, android.graphics.Color.DKGRAY, true)
     p.color = gris
-    canvas.drawRect(95f, 538f, 820f, 541f, p)
-    var yy = 590f
+    canvas.drawRect(95f, 673f, 820f, 541f, p)
+    var yy = 725f
     valores.forEachIndexed { i, par ->
         val porcentaje = if (total > 0.0) par.second * 100.0 / total else 0.0
         p.color = colores[i]
@@ -132,15 +142,15 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         yy += 91f
     }
     p.color = gris
-    canvas.drawRect(95f, 1015f, 820f, 1018f, p)
-    escribir("TOTAL", 130f, 1060f, 24f, verde, true)
-    escribir(mm(total), 540f, 1060f, 23f, verde, true)
-    escribir(if (total > 0) "100.0%" else "0.0%", 715f, 1060f, 23f, verde, true)
+    canvas.drawRect(95f, 1150f, 820f, 1018f, p)
+    escribir("TOTAL", 130f, 1330f, 24f, verde, true)
+    escribir(mm(total), 540f, 1330f, 23f, verde, true)
+    escribir(if (total > 0) "100.0%" else "0.0%", 715f, 1330f, 23f, verde, true)
 
-    caja(885f, 410f, 850f, 700f, android.graphics.Color.WHITE)
-    escribir("DISTRIBUCION DE LLUVIA", 920f, 465f, 30f, verde, true)
+    caja(885f, 545f, 850f, 700f, android.graphics.Color.WHITE)
+    escribir("DISTRIBUCION DE LLUVIA", 920f, 600f, 30f, verde, true)
     val cx = 1090f
-    val cy = 690f
+    val cy = 825f
     val radio = 155f
     var angulo = -90f
     valores.forEachIndexed { i, par ->
@@ -153,16 +163,16 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         }
     }
     valores.forEachIndexed { i, par ->
-        val ly = 585f + i * 58f
+        val ly = 720f + i * 58f
         p.color = colores[i]
         canvas.drawRoundRect(RectF(1280f, ly - 17f, 1307f, ly + 10f), 6f, 6f, p)
-        escribir(par.first, 1320f, ly + 3f, 18f)
+        escribir(par.first, 1455f, ly + 3f, 18f)
         val pct = if (total > 0.0) par.second * 100.0 / total else 0.0
-        escribir(String.format(Locale.getDefault(), "%.1f%%", pct), 1320f, ly + 27f, 17f, android.graphics.Color.DKGRAY)
+        escribir(String.format(Locale.getDefault(), "%.1f%%", pct), 1455f, ly + 27f, 17f, android.graphics.Color.DKGRAY)
     }
 
-    escribir("COMPARATIVO DE MILIMETROS POR RANCHO", 920f, 900f, 23f, verde, true)
-    val baseY = 1050f
+    escribir("COMPARATIVO DE MILIMETROS POR RANCHO", 920f, 1035f, 23f, verde, true)
+    val baseY = 1185f
     val maxValor = valores.maxOfOrNull { it.second }?.coerceAtLeast(1.0) ?: 1.0
     valores.forEachIndexed { i, par ->
         val x = 960f + i * 150f
@@ -171,13 +181,13 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         canvas.drawRoundRect(RectF(x, baseY - altoBarra, x + 72f, baseY), 9f, 9f, p)
         escribir(String.format(Locale.getDefault(), "%.1f", par.second), x - 2f, baseY - altoBarra - 10f, 15f, texto, true)
         val etiqueta = listOf("Laguna", "Pista", "Adelita", "Manolin", "Mata Larga")[i]
-        escribir(etiqueta, x - 10f, 1080f, 15f, texto)
+        escribir(etiqueta, x - 10f, 1215f, 15f, texto)
     }
 
-    caja(65f, 1140f, 1670f, 145f, verde)
-    escribir("RESUMEN DEL PERIODO", 95f, 1195f, 25f, android.graphics.Color.WHITE, true)
-    escribir("Se registraron " + registros.size + " capturas en " + dias + " dias. Acumulado total: " + mm(total) + ".", 95f, 1248f, 27f, android.graphics.Color.WHITE)
-    escribir("CONTROL DE LLUVIA", 1400f, 1320f, 17f, verde, true)
+    caja(65f, 1275f, 1670f, 145f, verde)
+    escribir("RESUMEN DEL PERIODO", 95f, 1330f, 25f, android.graphics.Color.WHITE, true)
+    escribir("Se registraron " + registros.size + " capturas en " + dias + " dias. Acumulado total: " + mm(total) + ".", 95f, 1383f, 27f, android.graphics.Color.WHITE)
+    escribir("CONTROL DE LLUVIA", 1400f, 1455f, 17f, verde, true)
 
     val dir = File(context.cacheDir, "reportes").apply { mkdirs() }
     val archivo = File(dir, "reporte_lluvia.png")
@@ -190,6 +200,37 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, "Compartir reporte de lluvia"))
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarDateField(label: String, value: String, onValueChange: (String) -> Unit) {
+    var mostrar by remember { mutableStateOf(false) }
+    val initialMillis = remember(value) {
+        runCatching {
+            val d = LocalDate.parse(value)
+            d.atStartOfDay(java.time.ZoneId.of("UTC")).toInstant().toEpochMilli()
+        }.getOrNull()
+    }
+    val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    OutlinedButton(onClick = { mostrar = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("$label: $value  📅")
+    }
+    if (mostrar) {
+        DatePickerDialog(
+            onDismissRequest = { mostrar = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        onValueChange(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString())
+                    }
+                    mostrar = false
+                }) { Text("Aceptar") }
+            },
+            dismissButton = { TextButton(onClick = { mostrar = false }) { Text("Cancelar") } }
+        ) { DatePicker(state = state) }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -215,7 +256,7 @@ fun Pantalla(dao: LluviaDao) {
     Scaffold(topBar = { TopAppBar(title = { Text("🌧 Control de Lluvia") }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Registro de precipitación", style = MaterialTheme.typography.titleLarge) }
-            item { OutlinedTextField(fecha, { fecha = it }, label = { Text("Fecha (AAAA-MM-DD)") }, modifier = Modifier.fillMaxWidth()) }
+            item { CalendarDateField("Fecha de captura", fecha) { fecha = it } }
             item { ExposedDropdownMenuBox(expanded = expandido, onExpandedChange = { expandido = it }) {
                 OutlinedTextField(rancho, {}, readOnly = true, label = { Text("Rancho") }, modifier = Modifier.menuAnchor().fillMaxWidth())
                 ExposedDropdownMenu(expanded = expandido, onDismissRequest = { expandido = false }) {
@@ -239,8 +280,8 @@ fun Pantalla(dao: LluviaDao) {
                 Text("Acumulado del mes: ${"%.1f".format(mes)} mm", style = MaterialTheme.typography.titleMedium)
             } } }
             item { Text("Filtrar reporte", style = MaterialTheme.typography.titleLarge) }
-            item { OutlinedTextField(desde, { desde = it }, label = { Text("Desde (AAAA-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-            item { OutlinedTextField(hasta, { hasta = it }, label = { Text("Hasta (AAAA-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { CalendarDateField("Desde", desde) { desde = it } }
+            item { CalendarDateField("Hasta", hasta) { hasta = it } }
             item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { desde = LocalDate.now().toString(); hasta = desde; filtroActivo = true }, modifier = Modifier.weight(1f)) { Text("Hoy") }
                 OutlinedButton(onClick = { desde = LocalDate.now().with(java.time.DayOfWeek.MONDAY).toString(); hasta = LocalDate.now().toString(); filtroActivo = true }, modifier = Modifier.weight(1f)) { Text("Esta semana") }
