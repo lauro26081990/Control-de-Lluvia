@@ -202,12 +202,16 @@ fun Pantalla(dao: LluviaDao) {
     var mm by remember { mutableStateOf("") }
     var registros by remember { mutableStateOf(listOf<Lluvia>()) }
     var editarId by remember { mutableStateOf<Int?>(null) }
+    var desde by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
+    var hasta by remember { mutableStateOf(LocalDate.now().toString()) }
+    var filtroActivo by remember { mutableStateOf(true) }
     var expandido by remember { mutableStateOf(false) }
     val ranchos = listOf("Laguna Blanca", "Pista", "Adelita", "Manolín", "Mata Larga")
     fun cargar() { scope.launch { registros = dao.todos() } }
     LaunchedEffect(Unit) { cargar() }
     val total = registros.sumOf { it.milimetros }
     val mes = registros.filter { it.fecha.startsWith(LocalDate.now().toString().take(7)) }.sumOf { it.milimetros }
+    val registrosFiltrados = if (filtroActivo && desde.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && hasta.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && desde <= hasta) registros.filter { it.fecha >= desde && it.fecha <= hasta } else registros
     Scaffold(topBar = { TopAppBar(title = { Text("🌧 Control de Lluvia") }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Registro de precipitación", style = MaterialTheme.typography.titleLarge) }
@@ -234,7 +238,16 @@ fun Pantalla(dao: LluviaDao) {
                 Text("Acumulado general: ${"%.1f".format(total)} mm", style = MaterialTheme.typography.titleMedium)
                 Text("Acumulado del mes: ${"%.1f".format(mes)} mm", style = MaterialTheme.typography.titleMedium)
             } } }
-            item { Button(onClick = { compartirReporte(context, registros) }, enabled = registros.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Generar imagen completa del reporte") } }
+            item { Text("Filtrar reporte", style = MaterialTheme.typography.titleLarge) }
+            item { OutlinedTextField(desde, { desde = it }, label = { Text("Desde (AAAA-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { OutlinedTextField(hasta, { hasta = it }, label = { Text("Hasta (AAAA-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { desde = LocalDate.now().toString(); hasta = desde; filtroActivo = true }, modifier = Modifier.weight(1f)) { Text("Hoy") }
+                OutlinedButton(onClick = { desde = LocalDate.now().with(java.time.DayOfWeek.MONDAY).toString(); hasta = LocalDate.now().toString(); filtroActivo = true }, modifier = Modifier.weight(1f)) { Text("Esta semana") }
+                OutlinedButton(onClick = { desde = LocalDate.now().withDayOfMonth(1).toString(); hasta = LocalDate.now().toString(); filtroActivo = true }, modifier = Modifier.weight(1f)) { Text("Este mes") }
+            } }
+            item { Text("Registros en el periodo: ${registrosFiltrados.size}", style = MaterialTheme.typography.bodyMedium) }
+            item { Button(onClick = { compartirReporte(context, registrosFiltrados) }, enabled = registrosFiltrados.isNotEmpty() && desde <= hasta, modifier = Modifier.fillMaxWidth()) { Text("Generar imagen del periodo seleccionado") } }
             item { Text("Historial", style = MaterialTheme.typography.titleLarge) }
             items(registros.size) { index ->
                 val r = registros[index]
