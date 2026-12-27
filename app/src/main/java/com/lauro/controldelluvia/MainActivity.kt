@@ -119,6 +119,7 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
     escribir("PERIODO: " + desde + " AL " + hasta, 1190f, 125f, 27f, android.graphics.Color.WHITE, true)
 
     val total = registros.sumOf { it.milimetros }
+    val totalPromedioRancho = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre }.sumOf { it.milimetros } } / ranchos.size.toDouble()
     val hoy = LocalDate.now().toString()
     val totalHoy = registros.filter { it.fecha == hoy }.sumOf { it.milimetros }
     val dias = registros.map { it.fecha }.distinct().size.coerceAtLeast(1)
@@ -382,7 +383,14 @@ private fun analizarExcel(context: Context, uri: Uri): ResultadoExcel {
     } ?: emptyList()
     val filas = leerCeldasXml(hoja, compartidas)
     if (filas.isEmpty()) error("El Excel no contiene filas.")
-    val encabezados = filas.first().mapValues { it.value.trim().lowercase(Locale.ROOT) }
+    val encabezadoIndex = filas.indexOfFirst { fila ->
+        val h = fila.values.map { it.trim().lowercase(Locale.ROOT) }.toSet()
+        h.any { it == "fecha" || it == "date" } &&
+            h.any { it == "rancho" || it == "campo" || it == "finca" } &&
+            h.any { it == "milímetros" || it == "milimetros" || it == "mm" || it == "lluvia" }
+    }
+    if (encabezadoIndex < 0) error("No encontré los encabezados Fecha, Rancho y Milímetros.")
+    val encabezados = filas[encabezadoIndex].mapValues { it.value.trim().lowercase(Locale.ROOT) }
     fun buscar(vararg nombres: String) = encabezados.entries.firstOrNull { it.value in nombres }?.key
     val cFecha = buscar("fecha", "date") ?: error("Falta la columna Fecha.")
     val cRancho = buscar("rancho", "campo", "finca") ?: error("Falta la columna Rancho.")
