@@ -542,7 +542,7 @@ fun Pantalla(dao: LluviaDao) {
     var avisoHerramientas by remember { mutableStateOf<String?>(null) }
     fun cargar() { scope.launch { registros = dao.todos() } }
     LaunchedEffect(Unit) { cargar() }
-    val total = registros.sumOf { it.milimetros }
+    val total = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre }.sumOf { it.milimetros } } / ranchos.size.toDouble()
     val mes = registros.filter { it.fecha.startsWith(LocalDate.now().toString().take(7)) }.sumOf { it.milimetros }
     val acumuladoPeriodo = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && (!filtroActivo || (it.fecha >= desde && it.fecha <= hasta)) }.sumOf { it.milimetros } } / ranchos.size.toDouble()
     val acumuladoAnual = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && it.fecha >= LocalDate.now().withDayOfYear(1).toString() && it.fecha <= LocalDate.now().toString() }.sumOf { it.milimetros } } / ranchos.size.toDouble()
@@ -575,8 +575,10 @@ fun Pantalla(dao: LluviaDao) {
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (editarId == null) "Guardar registro" else "Actualizar registro") } }
             item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-                Text("Acumulado general: ${"%.1f".format(total)} mm", style = MaterialTheme.typography.titleMedium)
+                Text("Acumulado general (promedio por rancho): ${"%.1f".format(total)} mm", style = MaterialTheme.typography.titleMedium)
                 Text("Acumulado del mes: ${"%.1f".format(mes)} mm", style = MaterialTheme.typography.titleMedium)
+                Text("Acumulado del periodo (promedio por rancho): ${"%.1f".format(acumuladoPeriodo)} mm", style = MaterialTheme.typography.titleMedium)
+                Text("Acumulado anual (promedio por rancho): ${"%.1f".format(acumuladoAnual)} mm", style = MaterialTheme.typography.titleMedium)
             } } }
             item { GraficaAnualLluvia(registros, ranchos) }
             item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
