@@ -7,6 +7,19 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.StringReader
+import java.time.temporal.ChronoUnit
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
 import org.json.JSONObject
@@ -288,6 +301,158 @@ private fun exportarExcel(context: Context, uri: Uri, lista: List<Lluvia>) {
     }
 }
 
+
+private data class ResultadoExcel(val registros: List<Lluvia>, val errores: List<String>)
+
+private fun leerCeldasXml(xml: String, shared: List<String>): List<Map<Int, String>> {
+    val parser = Xml.newPullParser()
+    parser.setInput(StringReader(xml))
+    val filas = mutableListOf<Map<Int, String>>()
+    var fila: MutableMap<Int, String>? = null
+    var indiceColumna = -1
+    var tipo = ""
+    var valor = ""
+    var dentroCelda = false
+    var leyendoValor = false
+    var leyendoTexto = false
+    fun columna(ref: String): Int {
+        val letras = ref.takeWhile { it.isLetter() }.uppercase(Locale.ROOT)
+        var n = 0
+        letras.forEach { n = n * 26 + (it - 'A' + 1) }
+        return n - 1
+    }
+    var evento = parser.eventType
+    while (evento != XmlPullParser.END_DOCUMENT) {
+        when (evento) {
+            XmlPullParser.START_TAG -> when (parser.name) {
+                "row" -> fila = mutableMapOf()
+                "c" -> { dentroCelda = true; tipo = parser.getAttributeValue(null, "t") ?: ""; indiceColumna = columna(parser.getAttributeValue(null, "r") ?: "A1"); valor = "" }
+                "v" -> leyendoValor = true
+                "t" -> if (dentroCelda) leyendoTexto = true
+            }
+            XmlPullParser.TEXT -> if (leyendoValor || leyendoTexto) valor += parser.text
+            XmlPullParser.END_TAG -> when (parser.name) {
+                "v" -> leyendoValor = false
+                "t" -> leyendoTexto = false
+                "c" -> {
+                    val dato = if (tipo == "s") shared.getOrNull(valor.toIntOrNull() ?: -1).orEmpty() else valor
+                    fila?.set(indiceColumna, dato)
+                    dentroCelda = false
+                }
+                "row" -> { fila?.let { filas.add(it) }; fila = null }
+            }
+        }
+        evento = parser.next()
+    }
+    return filas
+}
+
+private fun analizarExcel(context: Context, uri: Uri): ResultadoExcel {
+    val archivos = mutableMapOf<String, ByteArray>()
+    val entrada = context.contentResolver.openInputStream(uri) ?: error("No se pudo abrir el archivo.")
+    ZipInputStream(entrada).use { zip ->
+        var e = zip.nextEntry
+        while (e != null) {
+            if (!e.isDirectory) {
+                val out = ByteArrayOutputStream()
+                zip.copyTo(out)
+                archivos[e.name] = out.toByteArray()
+            }
+            zip.closeEntry()
+            e = zip.nextEntry
+        }
+    }
+    val hoja = archivos["xl/worksheets/sheet1.xml"]?.toString(Charsets.UTF_8)
+        ?: error("No encontré la primera hoja de Excel.")
+    val compartidas = archivos["xl/sharedStrings.xml"]?.toString(Charsets.UTF_8)?.let { xml ->
+        val p = Xml.newPullParser(); p.setInput(StringReader(xml))
+        val lista = mutableListOf<String>(); var dentro = false; var texto = ""
+        var ev = p.eventType
+        while (ev != XmlPullParser.END_DOCUMENT) {
+            when (ev) {
+                XmlPullParser.START_TAG -> if (p.name == "si") { dentro = true; texto = "" }
+                    else if (p.name == "t" && dentro) { /* texto se recoge abajo */ }
+                XmlPullParser.TEXT -> if (dentro) texto += p.text
+                XmlPullParser.END_TAG -> if (p.name == "si") { lista.add(texto); dentro = false }
+            }
+            ev = p.next()
+        }
+        lista
+    } ?: emptyList()
+    val filas = leerCeldasXml(hoja, compartidas)
+    if (filas.isEmpty()) error("El Excel no contiene filas.")
+    val encabezados = filas.first().mapValues { it.value.trim().lowercase(Locale.ROOT) }
+    fun buscar(vararg nombres: String) = encabezados.entries.firstOrNull { it.value in nombres }?.key
+    val cFecha = buscar("fecha", "date") ?: error("Falta la columna Fecha.")
+    val cRancho = buscar("rancho", "campo", "finca") ?: error("Falta la columna Rancho.")
+    val cMm = buscar("milímetros", "milimetros", "mm", "lluvia") ?: error("Falta la columna Milímetros.")
+    val ranchos = listOf("Laguna Blanca", "Pista", "Adelita", "Manolín", "Mata Larga")
+    val validos = mutableListOf<Lluvia>()
+    val errores = mutableListOf<String>()
+    filas.drop(1).forEachIndexed { i, row ->
+        val f = row[cFecha].orEmpty().trim()
+        val r = row[cRancho].orEmpty().trim()
+        val raw = row[cMm].orEmpty().trim().replace(",", ".")
+        val fecha = runCatching {
+            if (f.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) LocalDate.parse(f)
+            else {
+                val serial = f.toDouble()
+                LocalDate.of(1899, 12, 30).plusDays(serial.toLong())
+            }
+        }.getOrNull()
+        val nombre = ranchos.firstOrNull { it.equals(r, true) }
+        val valor = raw.toDoubleOrNull()
+        if (fecha == null || nombre == null || valor == null || !valor.isFinite() || valor < 0) {
+            if (f.isNotBlank() || r.isNotBlank() || raw.isNotBlank()) errores.add("Fila ${i + 2}: revisa fecha, rancho y milímetros.")
+        } else validos.add(Lluvia(fecha = fecha.toString(), rancho = nombre, milimetros = valor))
+    }
+    return ResultadoExcel(validos, errores)
+}
+
+@Composable
+private fun GraficaAnualLluvia(registros: List<Lluvia>, ranchos: List<String>) {
+    val hoy = LocalDate.now()
+    val inicio = hoy.withDayOfYear(1)
+    val datos = (1..12).map { mes ->
+        val limite = if (mes == hoy.monthValue) hoy else hoy.withMonth(mes).withDayOfMonth(1).let { if (mes < hoy.monthValue) it.withDayOfMonth(it.lengthOfMonth()) else it }
+        if (mes > hoy.monthValue) 0.0 else {
+            val suma = ranchos.sumOf { nombre ->
+                registros.filter { it.rancho == nombre && runCatching { val d = LocalDate.parse(it.fecha); !d.isBefore(inicio) && !d.isAfter(limite) }.getOrDefault(false) }.sumOf { it.milimetros }
+            }
+            suma / ranchos.size.coerceAtLeast(1)
+        }
+    }
+    val maximo = (datos.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Evolución anual · promedio por rancho", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Acumulado mensual progresivo en milímetros · ${hoy.year}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Canvas(Modifier.fillMaxWidth().height(190.dp).padding(top = 12.dp)) {
+                val left = 12.dp.toPx(); val right = size.width - 8.dp.toPx()
+                val top = 12.dp.toPx(); val bottom = size.height - 26.dp.toPx()
+                val ancho = right - left; val alto = bottom - top
+                val puntos = datos.mapIndexed { i, v ->
+                    androidx.compose.ui.geometry.Offset(left + ancho * i / 11f, bottom - (v / maximo).toFloat() * alto)
+                }
+                val grid = Color(0xFFE2EAE5)
+                for (i in 0..3) {
+                    val y = top + alto * i / 3f
+                    drawLine(grid, androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(right, y), 1.dp.toPx())
+                }
+                if (puntos.size > 1) {
+                    for (i in 0 until puntos.lastIndex) drawLine(Color(0xFF176B45), puntos[i], puntos[i + 1], 3.dp.toPx())
+                    puntos.forEach { drawCircle(Color(0xFF176B45), 4.dp.toPx(), it) }
+                }
+                val etiquetas = listOf("E","F","M","A","M","J","J","A","S","O","N","D")
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.DKGRAY; textSize = 10.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER }
+                drawContext.canvas.nativeCanvas.let { c -> etiquetas.forEachIndexed { i, t -> c.drawText(t, puntos[i].x, size.height - 4.dp.toPx(), p) } }
+            }
+            Text("Promedio anual por rancho: ${"%.1f".format(ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && it.fecha >= inicio.toString() && it.fecha <= hoy.toString() }.sumOf { it.milimetros } } / ranchos.size.coerceAtLeast(1))} mm",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 private suspend fun importarDatosDiciembre2026(dao: LluviaDao): Int {
     val datos = listOf(
         listOf(4.0, 9.0, 7.0, 8.0, 7.0),
@@ -378,10 +543,10 @@ fun Pantalla(dao: LluviaDao) {
     LaunchedEffect(Unit) { cargar() }
     val total = registros.sumOf { it.milimetros }
     val mes = registros.filter { it.fecha.startsWith(LocalDate.now().toString().take(7)) }.sumOf { it.milimetros }
-    val registrosFiltrados = if (filtroActivo && desde.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && hasta.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && desde <= hasta) registros.filter { it.fecha >= desde && it.fecha <= hasta } else registros
+    val acumuladoPeriodo = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && (!filtroActivo || (it.fecha >= desde && it.fecha <= hasta)) }.sumOf { it.milimetros } } / ranchos.size.toDouble()\n    val acumuladoAnual = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && it.fecha >= LocalDate.now().withDayOfYear(1).toString() && it.fecha <= LocalDate.now().toString() }.sumOf { it.milimetros } } / ranchos.size.toDouble()\n    val registrosFiltrados = if (filtroActivo && desde.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && hasta.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && desde <= hasta) registros.filter { it.fecha >= desde && it.fecha <= hasta } else registros
     val respaldoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) runCatching { crearRespaldo(context, uri, registros) }.onSuccess { avisoHerramientas = "Copia de seguridad guardada." }.onFailure { avisoHerramientas = "Error al guardar: ${it.message}" } }
     val excelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri -> if (uri != null) runCatching { exportarExcel(context, uri, registrosFiltrados) }.onSuccess { avisoHerramientas = "Excel exportado correctamente." }.onFailure { avisoHerramientas = "Error al exportar: ${it.message}" } }
-    val restaurarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { leerRespaldo(context, uri) }.onSuccess { datosRestaurar = it; confirmarRestaurar = true }.onFailure { avisoHerramientas = "No se pudo leer la copia: ${it.message}" } }
+    var excelPendiente by remember { mutableStateOf<ResultadoExcel?>(null) }\n    val importarExcelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { analizarExcel(context, uri) }.onSuccess { excelPendiente = it }.onFailure { avisoHerramientas = "No se pudo leer el Excel: ${it.message}" } }\n    val restaurarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { leerRespaldo(context, uri) }.onSuccess { datosRestaurar = it; confirmarRestaurar = true }.onFailure { avisoHerramientas = "No se pudo leer la copia: ${it.message}" } }
     Scaffold(topBar = { TopAppBar(title = { Text("🌧 Control de Lluvia") }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Registro de precipitación", style = MaterialTheme.typography.titleLarge) }
@@ -408,10 +573,10 @@ fun Pantalla(dao: LluviaDao) {
                 Text("Acumulado general: ${"%.1f".format(total)} mm", style = MaterialTheme.typography.titleMedium)
                 Text("Acumulado del mes: ${"%.1f".format(mes)} mm", style = MaterialTheme.typography.titleMedium)
             } } }
-            item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
+            item { GraficaAnualLluvia(registros, ranchos) }\n            item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
             item { OutlinedButton(onClick = { scope.launch { runCatching { importarDatosDiciembre2026(dao) }.onSuccess { cantidad -> avisoHerramientas = if (cantidad > 0) "Se agregaron " + cantidad + " registros de diciembre de 2026. Los datos existentes se conservaron." else "Esos registros ya estaban cargados; no se duplicó ni se borró nada."; cargar() }.onFailure { avisoHerramientas = "No se pudieron cargar los datos: " + it.message } } }, modifier = Modifier.fillMaxWidth()) { Text("Cargar pluviómetro de diciembre 2026") } }
             item { Button(onClick = { respaldoLauncher.launch("control_lluvia_respaldo.json") }, modifier = Modifier.fillMaxWidth()) { Text("Crear copia de seguridad") } }
-            item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
+            item { OutlinedButton(onClick = { importarExcelLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar registros desde Excel (.xlsx)") } }\n            item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
             item { OutlinedButton(onClick = { excelLauncher.launch("reporte_lluvia.xlsx") }, enabled = registrosFiltrados.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Exportar reporte a Excel (.xlsx)") } }
             item { Text("Filtrar reporte", style = MaterialTheme.typography.titleLarge) }
             item { CalendarDateField("Desde", desde) { desde = it } }
@@ -436,7 +601,7 @@ fun Pantalla(dao: LluviaDao) {
                 } }
             }
         }
-        if (confirmarRestaurar) {
+        if (excelPendiente != null) {\n            val previo = excelPendiente!!\n            val existentes = registros.map { it.fecha + "|" + it.rancho }.toSet()\n            val unicos = previo.registros.distinctBy { it.fecha + "|" + it.rancho }\n            val nuevos = unicos.filter { (it.fecha + "|" + it.rancho) !in existentes }\n            AlertDialog(onDismissRequest = { excelPendiente = null }, title = { Text("Vista previa de Excel") }, text = { Column { Text("Registros válidos: ${previo.registros.size}") ; Text("Nuevos para agregar: ${nuevos.size}") ; Text("Duplicados omitidos: ${previo.registros.size - nuevos.size}") ; Text("Filas con errores: ${previo.errores.size}") ; previo.registros.take(5).forEach { Text("${it.fecha} · ${it.rancho} · ${it.milimetros} mm") } ; if (previo.errores.isNotEmpty()) Text(previo.errores.take(3).joinToString("\\n")) } }, confirmButton = { TextButton(onClick = { excelPendiente = null; scope.launch { runCatching { if (nuevos.isNotEmpty()) dao.insertarVarios(nuevos); cargar() }.onSuccess { avisoHerramientas = "Importación terminada: ${nuevos.size} registros agregados; los duplicados se omitieron." }.onFailure { avisoHerramientas = "Error al importar: ${it.message}" } } }) { Text("Importar") } }, dismissButton = { TextButton(onClick = { excelPendiente = null }) { Text("Cancelar") } })\n        }\n        if (confirmarRestaurar) {
             AlertDialog(onDismissRequest = { confirmarRestaurar = false }, title = { Text("Restaurar copia de seguridad") }, text = { Text("Se reemplazarán los registros actuales por ${datosRestaurar.size} registros. Crea primero una copia de seguridad de los datos actuales.") }, confirmButton = {
                 TextButton(onClick = { confirmarRestaurar = false; scope.launch { runCatching { dao.borrarTodo(); if (datosRestaurar.isNotEmpty()) dao.insertarVarios(datosRestaurar); cargar() }.onSuccess { avisoHerramientas = "Copia restaurada correctamente." }.onFailure { avisoHerramientas = "Error al restaurar: ${it.message}" } } }) { Text("Restaurar") }
             }, dismissButton = { TextButton(onClick = { confirmarRestaurar = false }) { Text("Cancelar") } })
