@@ -13,7 +13,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.StringReader
 import java.time.temporal.ChronoUnit
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.nativeCanvas
@@ -123,7 +123,7 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
     val dias = registros.map { it.fecha }.distinct().size.coerceAtLeast(1)
     val promedio = total / dias
     val kpis = listOf(
-        Triple("ACUMULADO DEL PERIODO", mm(total), android.graphics.Color.rgb(226, 241, 232)),
+        Triple("ACUMULADO DEL PERIODO · PROMEDIO POR RANCHO", mm(totalPromedioRancho), android.graphics.Color.rgb(226, 241, 232)),
         Triple("ACUMULADO DEL DIA", mm(totalHoy), android.graphics.Color.rgb(229, 240, 247)),
         Triple("PROMEDIO POR DIA CON REGISTRO", mm(promedio), android.graphics.Color.rgb(248, 239, 220))
     )
@@ -427,7 +427,7 @@ private fun GraficaAnualLluvia(registros: List<Lluvia>, ranchos: List<String>) {
         Column(Modifier.padding(16.dp)) {
             Text("Evolución anual · promedio por rancho", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Acumulado mensual progresivo en milímetros · ${hoy.year}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Canvas(Modifier.fillMaxWidth().height(190.dp).padding(top = 12.dp)) {
+            ComposeCanvas(Modifier.fillMaxWidth().height(190.dp).padding(top = 12.dp)) {
                 val left = 12.dp.toPx(); val right = size.width - 8.dp.toPx()
                 val top = 12.dp.toPx(); val bottom = size.height - 26.dp.toPx()
                 val ancho = right - left; val alto = bottom - top
