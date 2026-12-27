@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipEntry
 import org.json.JSONObject
 import org.json.JSONArray
@@ -389,7 +390,7 @@ private fun analizarExcel(context: Context, uri: Uri): ResultadoExcel {
     val ranchos = listOf("Laguna Blanca", "Pista", "Adelita", "Manolín", "Mata Larga")
     val validos = mutableListOf<Lluvia>()
     val errores = mutableListOf<String>()
-    filas.drop(1).forEachIndexed { i, row ->
+    filas.drop(encabezadoIndex + 1).forEachIndexed { i, row ->
         val f = row[cFecha].orEmpty().trim()
         val r = row[cRancho].orEmpty().trim()
         val raw = row[cMm].orEmpty().trim().replace(",", ".")
@@ -576,7 +577,7 @@ fun Pantalla(dao: LluviaDao) {
             item { GraficaAnualLluvia(registros, ranchos) }\n            item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
             item { OutlinedButton(onClick = { scope.launch { runCatching { importarDatosDiciembre2026(dao) }.onSuccess { cantidad -> avisoHerramientas = if (cantidad > 0) "Se agregaron " + cantidad + " registros de diciembre de 2026. Los datos existentes se conservaron." else "Esos registros ya estaban cargados; no se duplicó ni se borró nada."; cargar() }.onFailure { avisoHerramientas = "No se pudieron cargar los datos: " + it.message } } }, modifier = Modifier.fillMaxWidth()) { Text("Cargar pluviómetro de diciembre 2026") } }
             item { Button(onClick = { respaldoLauncher.launch("control_lluvia_respaldo.json") }, modifier = Modifier.fillMaxWidth()) { Text("Crear copia de seguridad") } }
-            item { OutlinedButton(onClick = { importarExcelLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar registros desde Excel (.xlsx)") } }\n            item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
+            item { OutlinedButton(onClick = { importarExcelLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar registros desde Excel (.xlsx)") } }\n            item { Text("Columnas requeridas: Fecha, Rancho y Milímetros. También puedes importar el Excel exportado por esta aplicación.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }\n            item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
             item { OutlinedButton(onClick = { excelLauncher.launch("reporte_lluvia.xlsx") }, enabled = registrosFiltrados.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Exportar reporte a Excel (.xlsx)") } }
             item { Text("Filtrar reporte", style = MaterialTheme.typography.titleLarge) }
             item { CalendarDateField("Desde", desde) { desde = it } }
