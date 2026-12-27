@@ -544,10 +544,14 @@ fun Pantalla(dao: LluviaDao) {
     LaunchedEffect(Unit) { cargar() }
     val total = registros.sumOf { it.milimetros }
     val mes = registros.filter { it.fecha.startsWith(LocalDate.now().toString().take(7)) }.sumOf { it.milimetros }
-    val acumuladoPeriodo = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && (!filtroActivo || (it.fecha >= desde && it.fecha <= hasta)) }.sumOf { it.milimetros } } / ranchos.size.toDouble()\n    val acumuladoAnual = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && it.fecha >= LocalDate.now().withDayOfYear(1).toString() && it.fecha <= LocalDate.now().toString() }.sumOf { it.milimetros } } / ranchos.size.toDouble()\n    val registrosFiltrados = if (filtroActivo && desde.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && hasta.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && desde <= hasta) registros.filter { it.fecha >= desde && it.fecha <= hasta } else registros
+    val acumuladoPeriodo = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && (!filtroActivo || (it.fecha >= desde && it.fecha <= hasta)) }.sumOf { it.milimetros } } / ranchos.size.toDouble()
+    val acumuladoAnual = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre && it.fecha >= LocalDate.now().withDayOfYear(1).toString() && it.fecha <= LocalDate.now().toString() }.sumOf { it.milimetros } } / ranchos.size.toDouble()
+    val registrosFiltrados = if (filtroActivo && desde.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && hasta.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && desde <= hasta) registros.filter { it.fecha >= desde && it.fecha <= hasta } else registros
     val respaldoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) runCatching { crearRespaldo(context, uri, registros) }.onSuccess { avisoHerramientas = "Copia de seguridad guardada." }.onFailure { avisoHerramientas = "Error al guardar: ${it.message}" } }
     val excelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri -> if (uri != null) runCatching { exportarExcel(context, uri, registrosFiltrados) }.onSuccess { avisoHerramientas = "Excel exportado correctamente." }.onFailure { avisoHerramientas = "Error al exportar: ${it.message}" } }
-    var excelPendiente by remember { mutableStateOf<ResultadoExcel?>(null) }\n    val importarExcelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { analizarExcel(context, uri) }.onSuccess { excelPendiente = it }.onFailure { avisoHerramientas = "No se pudo leer el Excel: ${it.message}" } }\n    val restaurarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { leerRespaldo(context, uri) }.onSuccess { datosRestaurar = it; confirmarRestaurar = true }.onFailure { avisoHerramientas = "No se pudo leer la copia: ${it.message}" } }
+    var excelPendiente by remember { mutableStateOf<ResultadoExcel?>(null) }
+    val importarExcelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { analizarExcel(context, uri) }.onSuccess { excelPendiente = it }.onFailure { avisoHerramientas = "No se pudo leer el Excel: ${it.message}" } }
+    val restaurarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { leerRespaldo(context, uri) }.onSuccess { datosRestaurar = it; confirmarRestaurar = true }.onFailure { avisoHerramientas = "No se pudo leer la copia: ${it.message}" } }
     Scaffold(topBar = { TopAppBar(title = { Text("🌧 Control de Lluvia") }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Registro de precipitación", style = MaterialTheme.typography.titleLarge) }
@@ -574,10 +578,13 @@ fun Pantalla(dao: LluviaDao) {
                 Text("Acumulado general: ${"%.1f".format(total)} mm", style = MaterialTheme.typography.titleMedium)
                 Text("Acumulado del mes: ${"%.1f".format(mes)} mm", style = MaterialTheme.typography.titleMedium)
             } } }
-            item { GraficaAnualLluvia(registros, ranchos) }\n            item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
+            item { GraficaAnualLluvia(registros, ranchos) }
+            item { Text("Copia de seguridad y exportación", style = MaterialTheme.typography.titleLarge) }
             item { OutlinedButton(onClick = { scope.launch { runCatching { importarDatosDiciembre2026(dao) }.onSuccess { cantidad -> avisoHerramientas = if (cantidad > 0) "Se agregaron " + cantidad + " registros de diciembre de 2026. Los datos existentes se conservaron." else "Esos registros ya estaban cargados; no se duplicó ni se borró nada."; cargar() }.onFailure { avisoHerramientas = "No se pudieron cargar los datos: " + it.message } } }, modifier = Modifier.fillMaxWidth()) { Text("Cargar pluviómetro de diciembre 2026") } }
             item { Button(onClick = { respaldoLauncher.launch("control_lluvia_respaldo.json") }, modifier = Modifier.fillMaxWidth()) { Text("Crear copia de seguridad") } }
-            item { OutlinedButton(onClick = { importarExcelLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar registros desde Excel (.xlsx)") } }\n            item { Text("Columnas requeridas: Fecha, Rancho y Milímetros. También puedes importar el Excel exportado por esta aplicación.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }\n            item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
+            item { OutlinedButton(onClick = { importarExcelLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar registros desde Excel (.xlsx)") } }
+            item { Text("Columnas requeridas: Fecha, Rancho y Milímetros. También puedes importar el Excel exportado por esta aplicación.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { OutlinedButton(onClick = { restaurarLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar copia de seguridad") } }
             item { OutlinedButton(onClick = { excelLauncher.launch("reporte_lluvia.xlsx") }, enabled = registrosFiltrados.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Exportar reporte a Excel (.xlsx)") } }
             item { Text("Filtrar reporte", style = MaterialTheme.typography.titleLarge) }
             item { CalendarDateField("Desde", desde) { desde = it } }
@@ -602,7 +609,49 @@ fun Pantalla(dao: LluviaDao) {
                 } }
             }
         }
-        if (excelPendiente != null) {\n            val previo = excelPendiente!!\n            val existentes = registros.map { it.fecha + "|" + it.rancho }.toSet()\n            val unicos = previo.registros.distinctBy { it.fecha + "|" + it.rancho }\n            val nuevos = unicos.filter { (it.fecha + "|" + it.rancho) !in existentes }\n            AlertDialog(onDismissRequest = { excelPendiente = null }, title = { Text("Vista previa de Excel") }, text = { Column { Text("Registros válidos: ${previo.registros.size}") ; Text("Nuevos para agregar: ${nuevos.size}") ; Text("Duplicados omitidos: ${previo.registros.size - nuevos.size}") ; Text("Filas con errores: ${previo.errores.size}") ; previo.registros.take(5).forEach { Text("${it.fecha} · ${it.rancho} · ${it.milimetros} mm") } ; if (previo.errores.isNotEmpty()) Text(previo.errores.take(3).joinToString("\\n")) } }, confirmButton = { TextButton(onClick = { excelPendiente = null; scope.launch { runCatching { if (nuevos.isNotEmpty()) dao.insertarVarios(nuevos); cargar() }.onSuccess { avisoHerramientas = "Importación terminada: ${nuevos.size} registros agregados; los duplicados se omitieron." }.onFailure { avisoHerramientas = "Error al importar: ${it.message}" } } }) { Text("Importar") } }, dismissButton = { TextButton(onClick = { excelPendiente = null }) { Text("Cancelar") } })\n        }\n        if (confirmarRestaurar) {
+        val previoExcel = excelPendiente
+        if (previoExcel != null) {
+            val existentes = registros.map { it.fecha + "|" + it.rancho }.toSet()
+            val unicos = previoExcel.registros.distinctBy { it.fecha + "|" + it.rancho }
+            val nuevos = unicos.filter { (it.fecha + "|" + it.rancho) !in existentes }
+            AlertDialog(
+                onDismissRequest = { excelPendiente = null },
+                title = { Text("Vista previa de Excel") },
+                text = {
+                    Column {
+                        Text("Registros válidos: ${previoExcel.registros.size}")
+                        Text("Nuevos para agregar: ${nuevos.size}")
+                        Text("Duplicados omitidos: ${previoExcel.registros.size - nuevos.size}")
+                        Text("Filas con errores: ${previoExcel.errores.size}")
+                        previoExcel.registros.take(5).forEach { registro ->
+                            Text("${registro.fecha} · ${registro.rancho} · ${registro.milimetros} mm")
+                        }
+                        if (previoExcel.errores.isNotEmpty()) {
+                            Text(previoExcel.errores.take(3).joinToString("\\n"))
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        excelPendiente = null
+                        scope.launch {
+                            runCatching {
+                                if (nuevos.isNotEmpty()) dao.insertarVarios(nuevos)
+                                cargar()
+                            }.onSuccess {
+                                avisoHerramientas = "Importación terminada: ${nuevos.size} registros agregados; los duplicados se omitieron."
+                            }.onFailure {
+                                avisoHerramientas = "Error al importar: ${it.message}"
+                            }
+                        }
+                    }) { Text("Importar") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { excelPendiente = null }) { Text("Cancelar") }
+                }
+            )
+        }
+        if (confirmarRestaurar) {
             AlertDialog(onDismissRequest = { confirmarRestaurar = false }, title = { Text("Restaurar copia de seguridad") }, text = { Text("Se reemplazarán los registros actuales por ${datosRestaurar.size} registros. Crea primero una copia de seguridad de los datos actuales.") }, confirmButton = {
                 TextButton(onClick = { confirmarRestaurar = false; scope.launch { runCatching { dao.borrarTodo(); if (datosRestaurar.isNotEmpty()) dao.insertarVarios(datosRestaurar); cargar() }.onSuccess { avisoHerramientas = "Copia restaurada correctamente." }.onFailure { avisoHerramientas = "Error al restaurar: ${it.message}" } } }) { Text("Restaurar") }
             }, dismissButton = { TextButton(onClick = { confirmarRestaurar = false }) { Text("Cancelar") } })
