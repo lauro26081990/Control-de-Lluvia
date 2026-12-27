@@ -120,20 +120,26 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
 
     val total = registros.sumOf { it.milimetros }
     val totalPromedioRancho = ranchos.sumOf { nombre -> registros.filter { it.rancho == nombre }.sumOf { it.milimetros } } / ranchos.size.toDouble()
-    val hoy = LocalDate.now().toString()
+    val hoyFecha = LocalDate.now()
+    val hoy = hoyFecha.toString()
+    val inicioAnual = hoyFecha.withDayOfYear(1).toString()
+    val anualPromedioRancho = ranchos.sumOf { nombre ->
+        registros.filter { it.rancho == nombre && it.fecha >= inicioAnual && it.fecha <= hoy }.sumOf { it.milimetros }
+    } / ranchos.size.toDouble()
     val totalHoy = registros.filter { it.fecha == hoy }.sumOf { it.milimetros }
     val dias = registros.map { it.fecha }.distinct().size.coerceAtLeast(1)
     val promedio = total / dias
     val kpis = listOf(
-        Triple("ACUMULADO DEL PERIODO · PROMEDIO POR RANCHO", mm(totalPromedioRancho), android.graphics.Color.rgb(226, 241, 232)),
+        Triple("PROMEDIO DEL PERIODO / RANCHO", mm(totalPromedioRancho), android.graphics.Color.rgb(226, 241, 232)),
+        Triple("PROMEDIO ANUAL / RANCHO", mm(anualPromedioRancho), android.graphics.Color.rgb(224, 237, 249)),
         Triple("ACUMULADO DEL DIA", mm(totalHoy), android.graphics.Color.rgb(229, 240, 247)),
         Triple("PROMEDIO POR DIA CON REGISTRO", mm(promedio), android.graphics.Color.rgb(248, 239, 220))
     )
-    val kx = listOf(65f, 645f, 1225f)
+    val kx = listOf(65f, 485f, 905f, 1325f)
     kpis.forEachIndexed { i, item ->
-        caja(kx[i], 235f, 510f, 145f, item.third)
-        escribir(item.first, kx[i] + 25f, 282f, 23f, texto, true)
-        escribir(item.second, kx[i] + 25f, 345f, 48f, verde, true)
+        caja(kx[i], 235f, 395f, 145f, item.third)
+        escribir(item.first, kx[i] + 18f, 282f, 19f, texto, true)
+        escribir(item.second, kx[i] + 18f, 345f, 43f, verde, true)
     }
 
     val valores = ranchos.map { nombre -> nombre to registros.filter { it.rancho == nombre }.sumOf { it.milimetros } }
