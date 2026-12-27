@@ -138,7 +138,7 @@ private fun compartirReporte(context: Context, registros: List<Lluvia>) {
     val kx = listOf(65f, 485f, 905f, 1325f)
     kpis.forEachIndexed { i, item ->
         caja(kx[i], 235f, 395f, 145f, item.third)
-        escribir(item.first, kx[i] + 18f, 282f, 19f, texto, true)
+        escribir(item.first, kx[i] + 18f, 282f, 16f, texto, true)
         escribir(item.second, kx[i] + 18f, 345f, 43f, verde, true)
     }
 
